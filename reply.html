@@ -29,7 +29,7 @@
   #body { flex:1; display:grid; grid-template-columns:400px minmax(0,1fr); min-height:0; }
   #head { flex:none; }
   #wrap.view-grid #body { grid-template-columns:minmax(0,1fr) 460px; }
-  #wrap.view-grid #tabsRow { display:none; }
+  #wrap.view-grid.cols3 #body { grid-template-columns:minmax(0,1fr) clamp(460px,34vw,720px); }   /* 列が 3 本（LINE なし）のときは詳細を広げる（2026-12-15）。一覧の列は 1 本 260px 以上 */  #wrap.view-grid #tabsRow { display:none; }
   #rListWrap { border-right:1px solid var(--line); overflow-y:auto; padding:12px; }
   #rCols { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:0; border-right:1px solid var(--line); min-height:0; overflow-x:auto; }
   .col { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; min-width:220px; }

@@ -211,7 +211,7 @@
     if (!rq.items.length) { box.innerHTML += '<div class="note pad">返信待ちはありません' + (rq.count ? '（' + (rq.count.at || '') + ' 時点）' : '') + '</div>'; return; }
     if (grid) {
       $('rListWrap').classList.add('hidden'); cols.classList.remove('hidden');
-      var AS = activeSrcs(); cols.style.gridTemplateColumns = 'repeat(' + AS.length + ', minmax(0,1fr))';
+      var AS = activeSrcs(); $('wrap').classList.toggle('cols3', AS.length <= 3); cols.style.gridTemplateColumns = 'repeat(' + AS.length + ', minmax(' + (AS.length <= 3 ? '260px' : '0') + ',1fr))';
       AS.forEach(function (s) {
         var l = all.filter(function (it) { return srcOf(it) === s; });
         var col = document.createElement('section'); col.className = 'col';
@@ -251,7 +251,7 @@
       (it.alt ? '<div class="lbl">別案</div><div>' + esc(it.alt) + '</div>' : '') +
       (it.recent && it.recent.length ? '<div class="lbl">最近のやり取り</div><ul>' + it.recent.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : '') +
       (it.decisions && it.decisions.length ? '<div class="lbl">関係する決定・未決</div><ul>' + it.decisions.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : '') +
-      (s === 'messenger' ? '<p class="note" id="rMsgrNote">送るときは Muse に頼む（この画面からは Messenger に送りません）。下の「文面をコピー」で下書きを持っていけます</p>' : '') +
+      (s === 'messenger' ? '<p class="note" id="rMsgrNote">送るときは Muse に頼む（この画面からは Messenger に送りません）。下の「Muse への頼み文をコピー」を Muse に貼ります。「文面をコピー」で下書きだけも持っていけます</p>' : '') +
       '<div class="acts">' + actButtons(it, ob, s) + '<button class="btn ghost" id="rCopy" type="button">' + (s === 'messenger' ? '文面をコピー' : '本文をコピー') + '</button><button class="btn ghost" id="rLink" type="button">この件のリンク</button></div><p class="note" id="rMsg"></p>';
     $('rDraft').value = it.draft || '';
     if (ob) setupPicker(it);
@@ -270,7 +270,8 @@
     if (ob) return '<button class="btn primary" data-act="chatwork_send" type="button">Chatwork に送る</button><button class="btn ghost" data-act="cancel" type="button">やめる</button><button class="btn ghost" data-act="later" type="button">あとで</button>';
     var main = s === 'chatwork' ? '<button class="btn primary" data-act="chatwork_send" type="button">Chatwork に送る</button>'
       : s === 'gmail' ? '<button class="btn primary" data-act="gmail_draft" type="button">Gmail の下書きを作る</button>'
-      : '';   // Messenger／LINE は送る経路が未定。下書きの文面をコピーして使う。「Messenger で送る」は作らない（場所だけ空けてある。2026-12-14 H）
+      : s === 'messenger' ? '<button class="btn primary" data-act="muse_copy" type="button">Muse への頼み文をコピー</button>'   // 2026-12-15：送るのは Muse（承認カード）。ここでは頼み文を作ってコピーするだけ
+      : '';   // LINE は送る経路が未定。下書きの文面をコピーして使う
     return main + '<button class="btn ghost" data-act="later" type="button">あとで</button><button class="btn ghost" data-act="no_reply" type="button">済み（返事不要）</button>';
   }
   function openFromHash(force) {
@@ -332,8 +333,30 @@
       $('rNote').value = ''; $('rMsg').textContent = r.say || '書き直しました';
     }, function (e) { btn.disabled = false; btn.textContent = '書き直す'; showErr('書き直せませんでした（' + e.message + '）'); });
   }
+  // Messenger：Muse への頼み文（2026-12-15。1 行の形は 12/15 09:17 に渡部さん宛てで通った形。グループ宛て・改行や「」入りの形は未検証）
+  function museRequest(it, text) {
+    var m = /(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(it.lastMessageAt || it.detectedAt || '');
+    var when = m ? (+m[2]) + '/' + (+m[3]) + ' ' + m[4] + ':' + m[5] : '（日時不明）';
+    var name = it.room || it.from || '（相手不明）';
+    var target = it.isGroup ? name + 'のグループのスレッド' : name + 'さんとの個別のスレッド';
+    var head = 'Messenger で、' + target + '（相手の最後のメッセージは ' + when + '）に、';
+    var tail = '相手が見つからない、同じ名前のスレッドが複数ある、すでにこちらから返信済み、のどれかに当たる場合は、送らずに教えてください。';
+    if (/[\r\n「」]/.test(text)) {
+      return head + '次の【文面ここから】と【文面ここまで】の間の文面を、そのまま送ってください。文面は変えないでください（【】の印と、その行は送りません）。' + tail + '\n\n【文面ここから】\n' + text + '\n【文面ここまで】';
+    }
+    return head + '次の「」の中の文面をそのまま送ってください。文面は変えないでください。' + tail + '「' + text + '」';
+  }
   function doAct(it, act) {
     var draft = $('rDraft') ? $('rDraft').value : '';
+    if (act === 'muse_copy') {
+      var t = draft.replace(/\s+$/, '');
+      if (!t) { $('rMsg').textContent = '下書きが空です。文面を入れてからコピーしてください'; return; }
+      try {
+        navigator.clipboard.writeText(museRequest(it, t));
+        $('rMsg').innerHTML = 'コピーしました。Muse に貼って、承認カードで送信 · <a href="https://muse.ai" target="_blank" rel="noopener">Muse を開く</a>';
+      } catch (e) { $('rMsg').textContent = 'コピーできませんでした'; }
+      return;   // 件は閉じない（送ったかどうかはここからは分からない。「済み」か Muse の一覧から消えたときに閉じる）
+    }
     var payload = { action: 'reply_action', id: it.id, act: act, draft: draft };
     if (it.kind === 'outbound' && act === 'chatwork_send') {
       var who = it._pick ? it._pick.name : (it.to && it.to.length ? it.to[0] : '');
