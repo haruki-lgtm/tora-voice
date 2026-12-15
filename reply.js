@@ -145,6 +145,7 @@
     if (PREF.sort === 'old') return l.sort(function (a, b) { return byTime(a, b, 1); });
     return l.sort(function (a, b) { var ba = BUNDLES.map(function (x) { return x[0]; }); return ba.indexOf(bundleOf(a)) - ba.indexOf(bundleOf(b)) || byTime(a, b, -1); });
   }
+  function activeSrcs() { var c = counts(), l = ['gmail', 'chatwork', 'messenger']; if (c.line > 0) l.push('line'); return l; }   // LINE は 0 件の間は出さない（2026-12-15）
   function counts() { var c = { all: rq.items.length, gmail: 0, chatwork: 0, messenger: 0, line: 0 }; rq.items.forEach(function (it) { var s = srcOf(it); c[s] = (c[s] || 0) + 1; }); return c; }
   function outboundTo(it) { if (it._pick && it._pick.name) return it._pick.name + (it._pick.kind === 'group' ? '（グループ）' : ' さん'); if (it.to && it.to.length) return it.to[0] + ' さん'; return '相手が未定（候補から選ぶ）'; }
 
@@ -153,7 +154,7 @@
     var all = sortItems(rq.items.filter(passFilter));
     if (PREF.view === 'grid' && wide()) {
       if (cur) { var s0 = srcOf(cur); return all.filter(function (it) { return srcOf(it) === s0; }); }
-      var out = []; ['gmail', 'chatwork', 'messenger', 'line'].forEach(function (s) { out = out.concat(all.filter(function (it) { return srcOf(it) === s; })); }); return out;
+      var out = []; activeSrcs().forEach(function (s) { out = out.concat(all.filter(function (it) { return srcOf(it) === s; })); }); return out;
     }
     return PREF.tab === 'all' ? all : all.filter(function (it) { return srcOf(it) === PREF.tab; });
   }
@@ -186,7 +187,9 @@
   }
   function renderTabs() {
     var c = counts(), box = $('rTabs'); box.innerHTML = '';
+    if (PREF.tab === 'line' && !c.line) PREF.tab = 'all';
     SRC_TABS.forEach(function (t) {
+      if (t[0] === 'line' && !c.line) return;
       var b = document.createElement('button'); b.type = 'button'; b.className = 'tab' + (PREF.tab === t[0] ? ' on' : '') + (t[0] !== 'all' ? ' t-' + t[0] : '');
       b.innerHTML = esc(t[1]) + '<span class="cnt">' + (c[t[0]] || 0) + '</span>';
       b.addEventListener('click', function () { PREF.tab = t[0]; lsSet('tora_reply_tab', t[0]); renderAll(); });
@@ -208,7 +211,8 @@
     if (!rq.items.length) { box.innerHTML += '<div class="note pad">返信待ちはありません' + (rq.count ? '（' + (rq.count.at || '') + ' 時点）' : '') + '</div>'; return; }
     if (grid) {
       $('rListWrap').classList.add('hidden'); cols.classList.remove('hidden');
-      ['gmail', 'chatwork', 'messenger', 'line'].forEach(function (s) {
+      var AS = activeSrcs(); cols.style.gridTemplateColumns = 'repeat(' + AS.length + ', minmax(0,1fr))';
+      AS.forEach(function (s) {
         var l = all.filter(function (it) { return srcOf(it) === s; });
         var col = document.createElement('section'); col.className = 'col';
         col.innerHTML = '<h2><span class="srcbadge s-' + s + '">' + esc(SRC_NAME[s]) + '</span><span class="cnt">' + l.length + '</span></h2><div class="colbody"></div>';
