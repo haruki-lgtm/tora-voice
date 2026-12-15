@@ -99,12 +99,16 @@
       if (rq.seq !== my) return;
       rq.loading = false; rq.loaded = true; rq.err = ''; rq.fail = ''; rq.stamp = hhmm(); rq.secs = ((Date.now() - rq.t0) / 1000).toFixed(1);
       rq.items = (r && r.items) || []; rq.count = (r && r.count) || null;
-      if (rq.cur && !rq.items.some(function (x) { return x.id === rq.cur.id; }) && !rq.cur._busy) clearDetail();
-      renderAll(); openFromHash(false);
+      if (rq.cur) {
+        var nc = rq.items.filter(function (x) { return x.id === rq.cur.id; })[0];
+        if (nc) { if (nc !== rq.cur) { ['_busy', '_rcpt', '_pick'].forEach(function (k) { if (rq.cur[k] !== undefined) nc[k] = rq.cur[k]; }); rq.cur = nc; } }   // 開いている件を新しいオブジェクトへ付け替える（詳細は描き直さない）
+        else if (!rq.cur._busy) clearDetail();
+      }
+      renderAll(); openFromHash(false); autoOpenFirst();
     }, function (e) { if (rq.seq !== my) return; rq.loading = false; rq.fail = hhmm(); rq.err = '一覧を取れませんでした（' + e.message + '）。更新を押してください'; renderAll(); });
   }
   function clearDetail() {
-    rq.cur = null; $('rDetail').classList.add('hidden'); $('rDetail').innerHTML = ''; $('rEmpty').classList.remove('hidden'); $('wrap').classList.remove('showing-detail');
+    rq.cur = null; $('rDetail').classList.add('hidden'); $('rDetail').innerHTML = ''; $('rEmpty').textContent = (rq.loaded && !rq.items.length) ? '返信待ちはありません' : '一覧から選んでください'; $('rEmpty').classList.remove('hidden'); $('wrap').classList.remove('showing-detail');
     if (location.hash) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }   // 開いた件のリンクを残さない（30 秒の更新で開き直さないように）
   }
 
@@ -143,6 +147,20 @@
   }
   function counts() { var c = { all: rq.items.length, gmail: 0, chatwork: 0, messenger: 0, line: 0 }; rq.items.forEach(function (it) { var s = srcOf(it); c[s] = (c[s] || 0) + 1; }); return c; }
   function outboundTo(it) { if (it._pick && it._pick.name) return it._pick.name + (it._pick.kind === 'group' ? '（グループ）' : ' さん'); if (it.to && it.to.length) return it.to[0] + ' さん'; return '相手が未定（候補から選ぶ）'; }
+
+  // ---- 画面に並んでいる順（タブ表示＝選択中のタブ／4 分割＝cur と同じ列。cur が無ければ列の順に全部）。「次の 1 件」を自動で開くのに使う
+  function shownList(cur) {
+    var all = sortItems(rq.items.filter(passFilter));
+    if (PREF.view === 'grid' && wide()) {
+      if (cur) { var s0 = srcOf(cur); return all.filter(function (it) { return srcOf(it) === s0; }); }
+      var out = []; ['gmail', 'chatwork', 'messenger', 'line'].forEach(function (s) { out = out.concat(all.filter(function (it) { return srcOf(it) === s; })); }); return out;
+    }
+    return PREF.tab === 'all' ? all : all.filter(function (it) { return srcOf(it) === PREF.tab; });
+  }
+  function autoOpenFirst() {   // 幅の広い画面だけ：何も開いていなければ先頭を開いておく（スマホは一覧から）
+    if (mobile() || rq.cur || !rq.loaded || /(?:^#|&)id=/.test(location.hash || '')) return;
+    var l = shownList(null); if (l.length) openItem(l[0]);
+  }
 
   // ---- 一覧の描画
   function rowEl(it) {
@@ -199,14 +217,16 @@
     } else {
       $('rListWrap').classList.remove('hidden'); cols.classList.add('hidden');
       var l2 = PREF.tab === 'all' ? all : all.filter(function (it) { return srcOf(it) === PREF.tab; });
-      if (!l2.length && (PREF.tab === 'messenger' || PREF.tab === 'line')) box.insertAdjacentHTML('beforeend', '<div class="note pad">' + SRC_NAME[PREF.tab] + ' の返信待ちはまだありません' + (PREF.tab === 'line' ? '（LINE の取り込みは未定）' : '（取り込みはこれから）') + '</div>');
+      if (!l2.length && (PREF.tab === 'messenger' || PREF.tab === 'line')) box.insertAdjacentHTML('beforeend', '<div class="note pad">' + SRC_NAME[PREF.tab] + ' の返信待ちはまだありません' + (PREF.tab === 'line' ? '（LINE の取り込みは未定）' : '（Muse が日中に一覧をメールで送ると、ここに並びます）') + '</div>');
       else renderList(box, l2, PREF.sort === 'priority');
     }
   }
 
   // ---- 詳細
   function openItem(it) {
-    rq.cur = it; markRead(it.id); var ob = it.kind === 'outbound', s = srcOf(it);
+    var prevId = rq.cur && rq.cur.id; rq.cur = it; markRead(it.id);
+    var dc = $('detailCol'); if (dc && prevId !== it.id) dc.scrollTop = 0;   // 別の件を開いたら右の列を先頭へ
+    var ob = it.kind === 'outbound', s = srcOf(it);
     try { history.replaceState(null, '', location.pathname + location.search + '#id=' + it.id); } catch (e) {}   // 1 件へのリンクになる
     var box = $('rDetail'); box.classList.remove('hidden'); $('rEmpty').classList.add('hidden'); $('rErr').classList.add('hidden'); $('wrap').classList.add('showing-detail');
     var wd = waitedDays(it);
@@ -227,7 +247,8 @@
       (it.alt ? '<div class="lbl">別案</div><div>' + esc(it.alt) + '</div>' : '') +
       (it.recent && it.recent.length ? '<div class="lbl">最近のやり取り</div><ul>' + it.recent.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : '') +
       (it.decisions && it.decisions.length ? '<div class="lbl">関係する決定・未決</div><ul>' + it.decisions.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' : '') +
-      '<div class="acts">' + actButtons(it, ob, s) + '<button class="btn ghost" id="rCopy" type="button">本文をコピー</button><button class="btn ghost" id="rLink" type="button">この件のリンク</button></div><p class="note" id="rMsg"></p>';
+      (s === 'messenger' ? '<p class="note" id="rMsgrNote">送るときは Muse に頼む（この画面からは Messenger に送りません）。下の「文面をコピー」で下書きを持っていけます</p>' : '') +
+      '<div class="acts">' + actButtons(it, ob, s) + '<button class="btn ghost" id="rCopy" type="button">' + (s === 'messenger' ? '文面をコピー' : '本文をコピー') + '</button><button class="btn ghost" id="rLink" type="button">この件のリンク</button></div><p class="note" id="rMsg"></p>';
     $('rDraft').value = it.draft || '';
     if (ob) setupPicker(it);
     $('rBack').addEventListener('click', function () { clearDetail(); renderAll(); });
@@ -245,7 +266,7 @@
     if (ob) return '<button class="btn primary" data-act="chatwork_send" type="button">Chatwork に送る</button><button class="btn ghost" data-act="cancel" type="button">やめる</button><button class="btn ghost" data-act="later" type="button">あとで</button>';
     var main = s === 'chatwork' ? '<button class="btn primary" data-act="chatwork_send" type="button">Chatwork に送る</button>'
       : s === 'gmail' ? '<button class="btn primary" data-act="gmail_draft" type="button">Gmail の下書きを作る</button>'
-      : '';   // Messenger／LINE は送る経路が未定。下書きの文面をコピーして使う
+      : '';   // Messenger／LINE は送る経路が未定。下書きの文面をコピーして使う。「Messenger で送る」は作らない（場所だけ空けてある。2026-12-14 H）
     return main + '<button class="btn ghost" data-act="later" type="button">あとで</button><button class="btn ghost" data-act="no_reply" type="button">済み（返事不要）</button>';
   }
   function openFromHash(force) {
@@ -290,7 +311,7 @@
       return '宛て：未定（「相手を選ぶ」で候補から選んでください。選ぶまで送れません）';
     }
     if (s === 'chatwork') { var room = (r && r.room) || it.room || ('ルーム ' + (it.room_id || '（不明）')); return 'ルーム：' + room + '　宛て：[To:] ' + (it.from || '（不明）') + ' さん'; }
-    if (s === 'messenger' || s === 'line') return SRC_NAME[s] + '：' + (it.from || '（相手不明）') + '（この画面からは送れません。下書きをコピーして使います）';
+    if (s === 'messenger' || s === 'line') return SRC_NAME[s] + '：' + (it.from || '（相手不明）') + '（この画面からは送れません。送るときは Muse に頼みます）';
     if (r && r.to && r.to.length) return '宛先（' + (r.all ? '全員に返信' : '返信') + '）：' + r.to.join('、') + (r.cc && r.cc.length ? '　CC：' + r.cc.join('、') : '');
     if (it.to && it.to.length) return '宛先：' + it.to.join('、') + (it.cc && it.cc.length ? '　CC：' + it.cc.join('、') : '') + '　（確認中…）';
     return '宛先：元メールの差出人と To／CC の全員（確認中…）';
@@ -320,12 +341,27 @@
     var btns = $('rDetail').querySelectorAll('button');
     Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
     it._busy = true; $('rMsg').textContent = '処理中…';
+    var before = shownList(it), bi = -1;   // 処理のあとに開く「次の 1 件」を、処理前の並びから決めておく（一覧の更新でオブジェクトが入れ替わるので id で探す）
+    before.forEach(function (x, i) { if (bi < 0 && x.id === it.id) bi = i; });
     postStrict(payload).then(function (r) {
       $('rMsg').textContent = (r && r.say) || '完了';
       rq.items = rq.items.filter(function (x) { return x.id !== it.id; });
       if (act === 'later') { it.state = 'later'; rq.items.push(it); }
       try { bc && bc.postMessage('changed'); } catch (e) {}
-      setTimeout(function () { it._busy = false; if (rq.cur === it) clearDetail(); renderAll(); }, 900);
+      var nxt = null;
+      if (!mobile()) {   // 次の 1 件（なければ 1 つ前）を自動で開く。スマホは一覧に戻る
+        var alive = function (x) { return x.id !== it.id && rq.items.some(function (y) { return y.id === x.id; }); };
+        nxt = before.slice(bi + 1).filter(alive)[0] || before.slice(0, Math.max(bi, 0)).filter(alive).pop() || null;
+      }
+      setTimeout(function () {
+        it._busy = false; if (rq.cur) rq.cur._busy = false;
+        if (rq.cur && rq.cur.id === it.id) {
+          var n2 = nxt && rq.items.filter(function (y) { return y.id === nxt.id; })[0];
+          if (n2) { openItem(n2); return; }
+          clearDetail();
+        }
+        renderAll();
+      }, 900);
     }, function (e) { it._busy = false; Array.prototype.forEach.call(btns, function (b) { b.disabled = false; }); $('rMsg').textContent = ''; showErr('できませんでした（' + e.message + '）'); });
   }
 
@@ -355,5 +391,11 @@
     if (hasGas()) { go(); return; }
     fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) { if (validGas(c.gas_url) && c.gas_key) { GAS = c.gas_url; KEY = c.gas_key; } go(); }, function () { go(); });
   })();
-  setInterval(function () { if (!document.hidden) loadQueue(true); }, 30000);
+  // 次の自動更新は「前の読み込みが終わってから 30 秒後」（1 回 40 秒前後かかるので setInterval だと常に更新中になる）
+  (function tick() {
+    setTimeout(function () {
+      var p = (!document.hidden && !rq.loading) ? loadQueue(true) : Promise.resolve();
+      p.then(tick, tick);
+    }, 30000);
+  })();
 })();
