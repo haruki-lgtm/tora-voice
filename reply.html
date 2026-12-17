@@ -7,7 +7,9 @@
 <title>返信待ち — トラ</title>
 <style>
   /* 返信司令室 v2（2026-12-14）：返信だけの独立した画面。同じファイルを司令室の別窓（_scripts/control-room/web/reply.html）にも置く。司令室では look.css（書庫の夜／朝）が色を上書きする */
-  :root { --bg:#0f131b; --card:#161b27; --line:#2b3243; --accent:#e8732a; --ink:#e8ecf4; --sub:#aeb6c7; --ok:#3fb950; --ng:#f05252; --warn:#e3b341; --blue:#5b9cf6; }
+  :root { --bg:#0f131b; --card:#161b27; --line:#2b3243; --accent:#e8732a; --ink:#e8ecf4; --sub:#aeb6c7; --ok:#3fb950; --ng:#f05252; --warn:#e3b341; --blue:#5b9cf6; --field:#0f131b; color-scheme:dark; }
+  select option { background:var(--bg); color:var(--ink); }
+  body.look-library[data-light="morning"] { color-scheme:light; }
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:"Noto Sans JP", -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif; font-size:15px; line-height:1.6; overflow:hidden; }
   button, select { font-family:inherit; font-size:14px; cursor:pointer; }
@@ -19,13 +21,13 @@
   #head { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; padding:8px 14px; border-bottom:1px solid var(--line); background:var(--card); }
   #head h1 { margin:0; font-size:16px; letter-spacing:.06em; }
   #head .sp { flex:1; }
-  #head select { background:#0f131b; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:5px 8px; }
+  #head select { background:var(--field); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:5px 8px; }
   #head label { font-size:12px; color:var(--sub); display:flex; align-items:center; gap:4px; }
   #tabsRow { flex:none; border-bottom:1px solid var(--line); background:var(--card); padding:0 10px; overflow-x:auto; }
   #rTabs { display:flex; gap:4px; }
   .tab { border:0; border-bottom:3px solid transparent; background:transparent; color:var(--sub); padding:8px 12px; font-weight:600; white-space:nowrap; }
   .tab.on { color:var(--ink); border-bottom-color:var(--accent); }
-  .tab .cnt, .col h2 .cnt { margin-left:6px; background:#0f131b; border:1px solid var(--line); border-radius:999px; padding:0 8px; font-size:12px; color:var(--sub); }
+  .tab .cnt, .col h2 .cnt { margin-left:6px; background:var(--field); border:1px solid var(--line); border-radius:999px; padding:0 8px; font-size:12px; color:var(--sub); }
   #body { flex:1; display:grid; grid-template-columns:400px minmax(0,1fr); min-height:0; }
   #head { flex:none; }
   #wrap.view-grid #body { grid-template-columns:minmax(0,1fr) 460px; }
@@ -46,7 +48,7 @@
   .btn { border:0; border-radius:12px; padding:11px 14px; font-size:14px; font-weight:600; }
   .btn.primary { background:var(--accent); color:#fff; }
   .btn.ghost { background:transparent; color:var(--sub); font-weight:500; border:1px solid var(--line); }
-  textarea, input[type=text] { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:12px; font-size:15px; line-height:1.6; font-family:inherit; background:#0f131b; color:var(--ink); }
+  textarea, input[type=text] { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:12px; font-size:15px; line-height:1.6; font-family:inherit; background:var(--field); color:var(--ink); }
   textarea { min-height:220px; resize:vertical; }
   .group { font-size:12px; color:var(--sub); margin:10px 2px 4px; }
   /* 出どころの札：色 4 つに明るさの差も付ける（色だけに頼らない）。Gmail＝濃い青／Chatwork＝明るい緑／Messenger＝中間の紫／LINE＝明るい黄 */
@@ -79,12 +81,12 @@
   #rDetail .lbl { font-size:12px; color:var(--sub); margin-top:4px; }
   #rDetail .acts { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   #rDetail .acts .btn { padding:10px 8px; font-size:13.5px; }
-  #rDetail .rcpt { font-size:13px; color:var(--ink); line-height:1.6; background:#0f131b; border-radius:8px; padding:6px 8px; }
+  #rDetail .rcpt { font-size:13px; color:var(--ink); line-height:1.6; background:var(--field); border-radius:8px; padding:6px 8px; }
   #rDetail .premise { font-size:12.5px; color:#f3c9ad; background:#2a1f17; border:1px solid #5a3a26; border-radius:8px; padding:6px 8px; line-height:1.5; }
   #rDetail .notes li { color:#f3c9ad; }
   #rDetail .rw { display:flex; gap:8px; align-items:center; }
   #rDetail .rw input { flex:1; width:auto; min-width:0; padding:9px; font-size:14px; }
-  #rDetail .pick { display:flex; flex-direction:column; gap:6px; background:#0f131b; border-radius:8px; padding:8px; }
+  #rDetail .pick { display:flex; flex-direction:column; gap:6px; background:var(--field); border-radius:8px; padding:8px; }
   #rDetail .pick .cand { display:flex; flex-direction:column; gap:4px; max-height:200px; overflow-y:auto; }
   #rDetail .pick .cand button { text-align:left; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:8px; padding:8px 10px; font-size:13px; line-height:1.4; }
   #rDetail .pick .cand button.on { border-color:var(--blue); background:#17233a; }
